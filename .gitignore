@@ -1,3 +1,7 @@
+# Rust build artifacts
+/target/
+Cargo.lock
+
 # Secrets y reportes con datos sensibles
 .env
 websentinel-report.json

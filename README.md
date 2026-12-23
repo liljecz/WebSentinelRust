@@ -1,40 +1,44 @@
-# WebSentinel
+# WebSentinel (Rust Fork)
 
-**Web Security Posture Auditor** — CLI tool written in Go that audits web security configurations, detecting TLS weaknesses, missing security headers, insecure cookie flags, and information exposure.
+**Web Security Posture Auditor** — High-performance CLI tool written in Rust (ported from [Racd25/WebSentinel](https://github.com/Racd25/WebSentinel) in Go) that audits web security configurations, detecting TLS weaknesses, missing security headers, insecure cookie flags, and information exposure.
+
+## Why Rust?
+
+Beyond memory safety and zero-cost abstractions, this Rust port eliminates key bottlenecks from the original sequential Go implementation:
+
+- **Full async concurrency (`tokio::join!`)**: TLS inspection, HTTP→HTTPS redirect check, main HTTPS audit, and sensitive path scanning all run concurrently instead of sequentially.
+- **Single-pass main request**: Headers, cookies, and exposure header checks share a single `GET /` response (1 request instead of 3) over a pooled `reqwest` + `rustls` + HTTP/2 client.
+- **Concurrent path scanning**: Soft-404 detection followed by parallel `join_all` scanning across all sensitive paths.
+- **Release optimizations**: Compiled with `opt-level = 3`, `lto = true`, and `codegen-units = 1`.
 
 ## What it does
 
-WebSentinel connects to any website and performs a comprehensive security posture assessment:
+- **TLS audit**: Protocol versions (TLS 1.2/1.3, detecting handshake failures for legacy TLS 1.0/1.1), certificate expiration & chain trust (`rustls` + `webpki-roots` + `x509-parser`), weak cipher detection, HTTP→HTTPS redirection
+- **Security headers**: HSTS, CSP (`unsafe-inline`, `unsafe-eval`, `data:`), `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`
+- **Cookie flags**: Validates `Secure`, `HttpOnly`, and `SameSite` attributes on all `Set-Cookie` headers
+- **Information exposure**: Detects exposed sensitive paths (`.git/HEAD`, `.env`, backups, etc.) with soft-404 protection and revealing headers (`Server`, `X-Powered-By`)
 
-- **TLS audit**: Protocol versions (TLS 1.0-1.3), certificate validity and chain trust, cipher suite strength, HTTP→HTTPS redirection
-- **Security headers**: HSTS, CSP (with detection of `unsafe-inline`/`unsafe-eval`), X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy
-- **Cookie flags**: Validates `Secure`, `HttpOnly`, and `SameSite` attributes on all cookies
-- **Information exposure**: Detects exposed sensitive paths (`.git`, `.env`, backups) and revealing headers (`Server`, `X-Powered-By`)
+Produces an **A–F grade** (100-point score) and generates executive reports in **HTML** and **JSON**.
 
-Produces an **A-F grade** (100-point score) and generates executive reports in **HTML** (color-coded severity badges) and **JSON** (structured data).
-
-## Why I built this
-
-As a Security Tooling Engineer, I needed a lightweight, open-source alternative to commercial web scanners (SSL Labs, Mozilla Observatory) that could run offline, integrate into CI/CD pipelines, and audit internal staging environments. WebSentinel fills that gap: a fast, dependency-free tool that runs in seconds and produces actionable findings aligned with OWASP best practices.
-
-## Tech stack
-
-- **Go** (concurrency, `crypto/tls`, `x509`, `net/http`, `html/template`)
-- **Goroutine worker pools** for concurrent path scanning (10x faster than sequential)
-- **Zero external dependencies** (standard library only)
-
-## Usage 
-go run ./cmd/websentinel/ -target website
-
-## Installation
-
-### Pre-built binaries
-
-Download from [Releases](https://github.com/Racd25/WebSentinel/releases).
-
-### Build from source
+## Usage
 
 ```bash
-git clone https://github.com/Racd25/WebSentinel.git
-cd WebSentinel
-go build -o websentinel ./cmd/websentinel
+cargo run --release -- --target example.com
+```
+
+Or using the compiled binary:
+
+```bash
+websentinel --target example.com
+websentinel -t example.com --json report.json --html report.html
+```
+
+## Build from source
+
+```bash
+git clone https://github.com/liljecz/WebSentinelRust.git
+cd WebSentinelRust
+cargo build --release
+```
+
+The optimized binary will be at `target/release/websentinel` (or `target/release/websentinel.exe` on Windows).
